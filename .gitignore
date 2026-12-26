@@ -1,1 +1,26 @@
+# Created by venv; see https://docs.python.org/3/library/venv.html
+*
+# Environment variables
 .env
+.env.*
+
+# Keep the example environment file
+!.env.example
+
+# Virtual environment
+.venv/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# VS Code
+.vscode/
+
+.hirematch/
+.env
+__pycache__/
+*.pyc
+data/resumes/*.pdf
