@@ -2,26 +2,28 @@
 
 HireMatch AI is an AI-powered resume screening and candidate ranking system designed as an HR decision-support tool for the initial stages of recruitment.
 
-The application extracts structured information from PDF resumes, analyzes job descriptions using the Groq API and Pydantic, evaluates candidates across skills, experience, projects, and education, and produces an explainable ranked list of candidates.
+The application extracts structured information from PDF resumes, analyzes job descriptions using the Groq API and Pydantic, evaluates candidates across skills, experience, projects, and education, and exposes both a CLI batch runner and a FastAPI backend backed by SQLite.
 
 ---
 
-## Completed Phase 2 Features
+## Implemented Features
 
-- **PDF Resume Text Extraction:** Validates and extracts text from PDF resumes using PyMuPDF with clear error handling for missing, corrupted, or empty files.
-- **Structured LLM Extraction:** Uses Groq (`openai/gpt-oss-20b`) and Pydantic schemas to extract resume details (including structured experience dates, durations, employment types, and education) and job requirements (mandatory vs. preferred skills, minimum experience, and education requirements).
-- **Skill Normalization:** Maps common skill aliases (e.g., `python3 -> python`, `rest apis -> rest api`, `nodejs -> node.js`, `postgres -> postgresql`) to canonical names before scoring.
-- **Module 8 — Experience Matching:** Calculates experience match scores while:
-  - Preventing double-counting of overlapping employment periods
-  - Weighting internships and part-time roles separately from full-time employment
-  - Treating missing experience as unavailable rather than zero
-  - Marking the criterion as not applicable when no minimum experience is required
-- **Module 9 — Project & Education Relevance:**
-  - Evaluates candidate projects against technologies from job requirements and responsibilities while ignoring negated mentions in descriptions
-  - Evaluates candidate education against degree level, field of study, and mandatory vs. preferred status without inventing equivalencies
-- **Module 10 — Overall Candidate Evaluation:** Combines applicable criterion scores using configurable prototype weights with proportional weight redistribution when criteria are not applicable or unavailable.
-- **Module 11 — Batch Resume Processing & Ranking:** Analyzes the job description once, processes all PDFs in `data/resumes/`, isolates per-resume failures without halting the batch, and prints a ranked report.
-- **Automated Unit Tests:** Deterministic test suite using Python's built-in `unittest` without requiring live Groq API calls.
+### Phase 1 & Phase 2 (Extraction, Matching & CLI Ranking)
+
+- **PDF Resume Text Extraction:** Validates and extracts text from PDF files or in-memory uploaded PDF bytes using PyMuPDF.
+- **Structured LLM Extraction:** Uses Groq (`openai/gpt-oss-20b`) and Pydantic schemas to extract resume details and job requirements.
+- **Skill Normalization:** Maps common skill aliases (e.g., `python3 -> python`, `rest apis -> rest api`, `nodejs -> node.js`, `postgres -> postgresql`) to canonical names.
+- **Experience Matching:** Merges overlapping employment intervals month-by-month, weights internships/part-time roles separately, treats missing experience as unavailable rather than zero, and marks no-requirement jobs as N/A.
+- **Project & Education Relevance:** Evaluates project technologies/descriptions (ignoring negated mentions) and compares degree level and field of study without inventing equivalencies.
+- **Overall Evaluation & CLI Batch Runner:** Combines applicable criterion scores using configurable prototype weights (`50 / 25 / 15 / 10`) with proportional weight redistribution, and ranks local PDFs in `data/resumes/`.
+
+### Phase 3 (FastAPI Backend, File Uploads & SQLite Persistence)
+
+- **FastAPI Backend:** REST API with automatic OpenAPI schema, Swagger UI (`/docs`), and ReDoc (`/redoc`).
+- **Safe PDF Upload Handling:** Validates `.pdf` extensions, non-empty content, configurable max upload size (`MAX_UPLOAD_SIZE_MB`), and `%PDF-` file signatures in memory without trusting user-supplied filenames on disk.
+- **Non-blocking Execution:** Runs synchronous PyMuPDF and Groq calls in FastAPI's threadpool (`run_in_threadpool`) so the event loop is not blocked.
+- **Fault-Isolated Batch Screening:** Processes multiple uploaded PDFs in one request, returning ranked candidates and sanitized per-file failures separately.
+- **SQLite Persistence (SQLAlchemy 2.x):** Stores analyzed jobs, screening sessions, and individual screening results with foreign-key relationships and transactional commits.
 
 ---
 
@@ -31,141 +33,183 @@ The application extracts structured information from PDF resumes, analyzes job d
 HireMatch-AI/
 ├── app/
 │   ├── __init__.py
-│   ├── config.py                  # Environment config and configurable scoring weights
+│   ├── config.py                  # Environment config, upload limits, and scoring weights
+│   ├── main.py                    # FastAPI application entrypoint and lifespan setup
+│   ├── api/
+│   │   ├── __init__.py
+│   │   └── routes/
+│   │       ├── __init__.py
+│   │       ├── health.py          # GET / and GET /health
+│   │       ├── jobs.py            # POST /api/analyze-job
+│   │       └── screening.py       # /api/parse-resume, /api/screen-candidates, /api/screenings
+│   ├── database/
+│   │   ├── __init__.py
+│   │   ├── connection.py          # SQLAlchemy 2.x engine, session, Base, init_db()
+│   │   └── models.py              # JobRecord, ScreeningSession, ScreeningResultRecord
 │   ├── parsers/
 │   │   ├── __init__.py
-│   │   └── pdf_parser.py          # PyMuPDF text extraction and validation
+│   │   └── pdf_parser.py          # PyMuPDF extraction from file paths and bytes
 │   ├── schemas/
 │   │   ├── __init__.py
+│   │   ├── api_schema.py          # FastAPI request/response Pydantic schemas
 │   │   ├── job_schema.py          # Pydantic schema for job descriptions
 │   │   └── resume_schema.py       # Pydantic schema for structured resumes
 │   └── services/
 │       ├── __init__.py
-│       ├── batch_service.py       # Batch PDF processing and candidate ranking
+│       ├── batch_service.py       # CLI batch PDF processing and candidate ranking
 │       ├── job_service.py         # Groq-powered job description analysis
 │       ├── matching_service.py    # Deterministic scoring for skills, exp, projects, edu
 │       ├── resume_service.py      # Groq-powered resume parsing
-│       └── skill_normalizer.py    # Canonical skill alias normalization
+│       ├── skill_normalizer.py    # Canonical skill alias normalization
+│       └── upload_service.py      # Upload validation, error sanitization, and screening helpers
 ├── data/
 │   ├── jobs/
 │   │   └── sample_job.txt
 │   └── resumes/
 ├── tests/
 │   ├── __init__.py
+│   ├── test_api.py                # FastAPI TestClient & SQLite persistence tests
 │   └── test_matching_and_ranking.py
 ├── .env.example
+├── .gitignore
 ├── requirements.txt
 ├── README.md
-└── main.py                        # Batch screening and ranking CLI entrypoint
+└── main.py                        # Phase 2 CLI batch screening entrypoint
 ```
 
 ---
 
-## How to Run the Application (Windows PowerShell)
+## Installation & Configuration (Windows PowerShell)
 
-1. Activate the local Python virtual environment (or call `.\.hirematch\Scripts\python.exe` directly):
+1. Activate the local virtual environment:
 
    ```powershell
    .\.hirematch\Scripts\Activate.ps1
    ```
 
-2. Ensure `.env` contains your `GROQ_API_KEY`:
+2. Install dependencies:
+
+   ```powershell
+   .\.hirematch\Scripts\python.exe -m pip install -r requirements.txt
+   ```
+
+3. Copy `.env.example` to `.env` and configure your environment variables:
 
    ```env
    GROQ_API_KEY=your_groq_api_key_here
+   DATABASE_URL=sqlite:///./hirematch.db
+   MAX_UPLOAD_SIZE_MB=5
    ```
 
-3. Place PDF resumes in `data\resumes\` and the target job description in `data\jobs\sample_job.txt`.
-
-4. Run the application:
-
-   ```powershell
-   .\.hirematch\Scripts\python.exe main.py
-   ```
+   By default, `hirematch.db` is created in the project root (outside `.hirematch/`) automatically when the FastAPI app starts.
 
 ---
 
-## How to Run Automated Tests
+## Running the FastAPI Backend
 
-The test suite uses Python's built-in `unittest` and mock data (no live Groq API key required):
+Start the development server on Windows PowerShell:
 
 ```powershell
-.\.hirematch\Scripts\python.exe -m unittest discover -s tests -v
+.\.hirematch\Scripts\uvicorn.exe app.main:app --reload
+```
+
+Interactive API documentation is available at:
+
+- **Swagger UI:** http://127.0.0.1:8000/docs
+- **ReDoc:** http://127.0.0.1:8000/redoc
+- **OpenAPI JSON:** http://127.0.0.1:8000/openapi.json
+
+You can still run the Phase 2 CLI workflow at any time:
+
+```powershell
+.\.hirematch\Scripts\python.exe main.py
 ```
 
 ---
 
-## Scoring Formula
+## API Endpoints
 
-All scores are presented as **job-evidence matching scores** (0–100%, rounded to 2 decimal places) rather than predictions of candidate quality or hiring success.
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/` | Welcome message and documentation links |
+| `GET` | `/health` | API and SQLite database health status |
+| `POST` | `/api/analyze-job` | Analyze a job description and persist it to SQLite |
+| `POST` | `/api/parse-resume` | Extract structured data from one uploaded PDF resume |
+| `POST` | `/api/screen-candidates` | Screen and rank multiple PDF resumes against a job description |
+| `GET` | `/api/screenings` | List previous screening sessions |
+| `GET` | `/api/screenings/{screening_id}` | Retrieve detailed ranked results for one screening session |
 
-### 1. Skills Score (50% default weight)
+### Example: Uploading Resumes via PowerShell (`curl.exe`)
 
-- Required skills match:
+```powershell
+curl.exe -X POST "http://127.0.0.1:8000/api/screen-candidates" `
+  -F "job_description=Looking for a Python Developer with FastAPI and SQL experience." `
+  -F "resumes=@data\resumes\Sample.pdf" `
+  -F "resumes=@data\resumes\Sample1.pdf"
+```
 
-  $$\text{required\_score} = \frac{|\text{matched\_required}|}{|\text{required\_skills}|} \times 100$$
+### Example JSON Response (`POST /api/screen-candidates`)
 
-- Preferred skills match:
-
-  $$\text{preferred\_score} = \frac{|\text{matched\_preferred}|}{|\text{preferred\_skills}|} \times 100$$
-
-- Combined skills score (80% required, 20% preferred, redistributed if one is empty):
-
-  $$\text{skills\_score} = \frac{0.80 \cdot \text{required\_score} + 0.20 \cdot \text{preferred\_score}}{w_{\text{active}}}$$
-
-### 2. Experience Score (25% default weight)
-
-- Overlapping date intervals are merged month-by-month so overlapping roles are never counted twice.
-- Internships and part-time roles are weighted at `0.50` by default (`INTERNSHIP_EXPERIENCE_WEIGHT` in `app/config.py`).
-- When minimum experience `R > 0` is specified and candidate effective years `E` are available:
-
-  $$\text{experience\_score} = \min\left(\frac{E}{R} \times 100,\ 100\right)$$
-
-### 3. Project Relevance Score (15% default weight)
-
-- Target technologies are collected from required skills, preferred skills, and job responsibilities.
-- Explicit `project.technologies` matches earn `1.0` credit; non-negated `project.description` matches earn `0.75` credit.
-
-  $$\text{projects\_score} = \frac{\sum \text{tech\_credits}}{|\text{target\_technologies}|} \times 100$$
-
-### 4. Education Score (10% default weight)
-
-- Compares candidate degree level (`associate < bachelor < master < phd`) and field of study against explicitly stated job requirements without inventing equivalencies.
-
-### 5. Overall Weighted Evidence Score & Weight Redistribution
-
-$$\text{weighted\_evidence\_score} = \frac{\sum_{i \in \text{applicable}} w_i \cdot s_i}{\sum_{i \in \text{applicable}} w_i}$$
-
-If any criterion is `N/A` (not required by the job) or unavailable (missing from the resume), its weight is redistributed proportionally among the applicable criteria.
-
----
-
-## Example Ranking Output
-
-```text
-========================================================================
-HireMatch AI - Candidate Job-Evidence Ranking
-Target Role: Python Developer
-Resumes Found: 2 | Evaluated: 2 | Failed: 0
-========================================================================
-
-+--------+-------------------+-------------+------------------+----------+--------------+------------+-------------+
-|   Rank | Candidate         | File        | Evidence Score   | Skills   | Experience   | Projects   | Education   |
-+========+===================+=============+==================+==========+==============+============+=============+
-|      1 | Jane Doe          | Sample.pdf  | 91.25%           | 90.00%   | 100.00%      | 75.00%     | 100.00%     |
-+--------+-------------------+-------------+------------------+----------+--------------+------------+-------------+
-|      2 | John Smith        | Sample1.pdf | 68.50%           | 70.00%   | 50.00%       | 75.00%     | 100.00%     |
-+--------+-------------------+-------------+------------------+----------+--------------+------------+-------------+
+```json
+{
+  "screening_id": 1,
+  "job_id": 1,
+  "job_title": "Python Developer",
+  "total_resumes": 2,
+  "successful_count": 2,
+  "failure_count": 0,
+  "ranked_candidates": [
+    {
+      "rank": 1,
+      "candidate_name": "Jane Doe",
+      "source_file": "Sample.pdf",
+      "weighted_evidence_score": 88.5,
+      "score_breakdown": {
+        "skills": 90.0,
+        "experience": 100.0,
+        "projects": 75.0,
+        "education": 80.0
+      },
+      "matched_required_skills": ["fastapi", "python", "sql"],
+      "missing_required_skills": [],
+      "matched_preferred_skills": ["docker"],
+      "missing_preferred_skills": ["aws"],
+      "relevant_projects": [
+        {
+          "name": "API Gateway",
+          "matched_technologies": ["fastapi", "python"]
+        }
+      ],
+      "evaluation_notes": [
+        "Skills match score: 90.0% (required: 3/3, preferred: 1/2)."
+      ]
+    }
+  ],
+  "failures": [],
+  "created_at": "2026-12-28T13:05:00Z",
+  "disclaimer": "Scores represent job-evidence matching only and are intended for HR decision support, not automated hiring or rejection."
+}
 ```
 
 ---
 
-## Known Limitations
+## Running Automated Tests
 
-- **Prototype Weights:** The `50 / 25 / 15 / 10` weights and `0.50` internship factor are configurable starting heuristics, not empirically validated hiring criteria.
-- **Keyword & Alias Coverage:** Skill normalization relies on an explicit alias dictionary (`SKILL_ALIASES`) rather than semantic embeddings.
-- **Unstructured Dates:** Resumes with vague experience timelines (e.g., missing dates and durations) cannot be scored for experience and are marked unavailable rather than assumed to be zero.
-- **No Persistence or UI Yet:** FastAPI, Streamlit, and database storage are planned for later phases.
+All tests run deterministically with mocked Groq extraction and a temporary SQLite database:
+
+```powershell
+.\.hirematch\Scripts\python.exe -m pytest -v
+```
+
+---
+
+## Known Limitations & Future Improvements
+
+- **No Authentication Yet:** Endpoints are currently unauthenticated for local prototyping. Authentication and role-based access control (RBAC) must be added before production deployment.
+- **Simple Table Creation:** Tables are created automatically at startup via `Base.metadata.create_all()`. Production deployments should use Alembic database migrations.
+- **Prototype Scoring Weights:** The `50 / 25 / 15 / 10` weights are configurable starting heuristics, not empirically validated hiring criteria.
+- **In-Memory PDF Processing:** Uploaded files are validated in memory up to `MAX_UPLOAD_SIZE_MB` without writing temporary files to disk; very large batch uploads in production should use streaming or object storage.
+- **No Frontend Yet:** A recruiter UI (e.g., Streamlit or React) is planned for a future phase.
 
 ---
 

@@ -1,5 +1,4 @@
 # Created by venv; see https://docs.python.org/3/library/venv.html
-*
 # Environment variables
 .env
 .env.*
@@ -11,16 +10,22 @@
 .venv/
 venv/
 env/
+.hirematch/
 
 # Python cache
 __pycache__/
 *.pyc
+.pytest_cache/
+
+# Local SQLite databases and temporary uploads
+*.db
+*.sqlite
+*.sqlite3
+tmp/
+uploads/
 
 # VS Code
 .vscode/
 
-.hirematch/
-.env
-__pycache__/
-*.pyc
+# Sample resume PDFs
 data/resumes/*.pdf

@@ -1,0 +1,14 @@
+Job Title: Python Developer
+
+We are looking for a Python Developer with knowledge
+of FastAPI, SQL and REST APIs.
+
+Candidates should have at least one year of relevant
+experience.
+
+Experience with Docker and AWS is preferred.
+
+A degree in Computer Science or a related field is desirable.
+
+The candidate will develop backend applications,
+integrate APIs and work with databases.

@@ -1,0 +1,48 @@
+SKILL_ALIASES: dict[str, str] = {
+    "python": "python",
+    "python3": "python",
+    "py": "python",
+    "rest api": "rest api",
+    "rest apis": "rest api",
+    "restful api": "rest api",
+    "restful apis": "rest api",
+    "fastapi": "fastapi",
+    "docker": "docker",
+    "aws": "aws",
+    "amazon web services": "aws",
+    "postgres": "postgresql",
+    "postgresql": "postgresql",
+    "mysql": "mysql",
+    "sql": "sql",
+    "nodejs": "node.js",
+    "node js": "node.js",
+    "node.js": "node.js",
+    "node": "node.js",
+    "js": "javascript",
+    "javascript": "javascript",
+    "ts": "typescript",
+    "typescript": "typescript",
+    "k8s": "kubernetes",
+    "kubernetes": "kubernetes",
+    "ml": "machine learning",
+    "machine learning": "machine learning",
+    "ai": "artificial intelligence",
+    "artificial intelligence": "artificial intelligence",
+    "genai": "generative ai",
+    "generative ai": "generative ai",
+    "llm": "large language models",
+    "llms": "large language models",
+    "large language model": "large language models",
+    "large language models": "large language models",
+    "git": "git",
+    "github": "github",
+    "react": "react",
+    "reactjs": "react",
+    "react.js": "react",
+}
+
+
+def normalize_skill(skill: str) -> str:
+    """Normalize a skill string to its canonical lowercase form."""
+    cleaned = " ".join(skill.strip().lower().split())
+    return SKILL_ALIASES.get(cleaned, cleaned)
